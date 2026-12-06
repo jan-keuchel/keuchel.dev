@@ -76,11 +76,236 @@ Because `h` is called inside `g`, another stackframe is placed below the one for
 At that moment, there are three stackframes present and `rbp` and `rsp` are encapsulating the stackframe for the `h` function.
 When returning from `h` and `g` the registers `rsp` and `rbp` are restored to the values 
 
-An important note: the values stored on the stack are still present.
-They don't get zeroed-out or something when a function returns.
+<div class="highlight-block highlight-note">
+An interesting note: the values stored on the stack are still present.
+They don't get zeroed-out or something.
+Meaning, the next function could actually read out the values of the previous one.
+</div>
 
 
 ### Calling a function
+
+I wanted to check how close to reality this was.
+So, the goal was to manually step through the compiled program using `gdb` and watch the stack.
+
+This is the program I used:
+```C
+#include <stdio.h>
+#include <string.h>
+
+int do_something() {
+  int k = 5;
+  int n = 0x10203040;
+  n = n + k;
+}
+
+int main() {
+  int n = 100;
+  char c = 'A';
+  do_something();
+}
+```
+
+The program was compiled with the `-g` flag to get debugging information.
+That way, `gdb` can be used properly:
+```bash
+$ gcc -g -o program-flow program-flow.c
+```
+
+In `gdb`, the command `disassemble <function>` can be used to show the assembly instructions that make up the function.
+Adding `/s` before the function shows which assembly instructions make up which C-instructions.
+Disassembling `main`:
+```C
+(gdb) disassemble /s main
+Dump of assembler code for function main:
+program-flow.c:
+11      int main() {
+   0x0000555555555144 <+0>:     push   rbp
+   0x0000555555555145 <+1>:     mov    rbp,rsp
+   0x0000555555555148 <+4>:     sub    rsp,0x10
+
+12        int n = 100;
+   0x000055555555514c <+8>:     mov    DWORD PTR [rbp-0x4],0x64
+
+13        char c = 'A';
+   0x0000555555555153 <+15>:    mov    BYTE PTR [rbp-0x5],0x41
+
+14      
+15        do_something();
+=> 0x0000555555555157 <+19>:    call   0x555555555129 <do_something>
+   0x000055555555515c <+24>:    mov    eax,0x0
+
+16      }
+   0x0000555555555161 <+29>:    leave
+   0x0000555555555162 <+30>:    ret
+End of assembler dump.
+```
+
+The first three assembly instructions match my expectations.
+pushing `rbp` to the stack, setting `rbp` to the value of `rsp` and decrementing `rsp` to make space for local variables:
+```asm
+0x0000555555555144 <+0>:     push   rbp
+0x0000555555555145 <+1>:     mov    rbp,rsp
+0x0000555555555148 <+4>:     sub    rsp,0x10
+```
+
+Given that `main` has the local variables `n` (integer, 4 Bytes) and `c` (character, 1 Byte) I didn't really know why `rsp` was decremented by `0x10` (16).
+
+A breakpoint is set at the beginning of the main function using `b main`.
+Then, the `gdb` command `n` ist used to execute the current command and go to the next instruction until reaching the `call` statement.
+
+Before executing it, the stack and a few interesting registers are inspected.
+In `gdb` you can print the value of a register using the command `p $<register>` (e.g. `p $rbp`, to view the basepointer).
+You can view memory using the command `x/<number-of-units><unit><output-format> $<register>` (e.g. `x/8bx $rsp` shows `8` bytes (`b`) in hexadecimal (`x`) format, starting at the address the stackpointer `rsp` points to).
+
+---
+
+#### Pushing `rip` onto the stack
+
+At this point in the execution, the three most interesting registers are `rip` (instruction pointer), `rbp` and `rsp`:
+```asm
+(gdb) p $rip
+$8 = (void (*)()) 0x555555555157 <main+19>
+
+(gdb) p $rbp
+$9 = (void *) 0x7fffffffda50
+
+(gdb) p $rsp
+$10 = (void *) 0x7fffffffda40
+```
+
+Viewing the stack starting 8 bytes befor the current `rsp` value shows the following:
+```asm {hl_lines=[2]}
+(gdb) x/24bx $rsp-8
+0x7fffffffda38: 0x00    0x00    0x00    0x00    0x00    0x00    0x00    0x00
+0x7fffffffda40: 0x00    0x00    0x00    0x00    0x00    0x00    0x00    0x00
+0x7fffffffda48: 0x00    0x00    0x00    0x41    0x64    0x00    0x00    0x00
+```
+
+As the next command that will be executed is a `call` command, the address of the next command should be pushed onto the stack (meaning `rsp` get's decremented by 8 bytes, as this is a 64-bit system, and then the address get's written).
+The next instruction after the `call` statement is
+```asm
+0x000055555555515c <+24>:    mov    eax,0x0
+```
+. This means, as the current value of `rsp` is `0x7fffffffda40`, the 8 bytes `0x000055555555515c` should be written at the address `0x7fffffffda38` (the line highlighted above).
+Luckily, this is actually what happened:
+```asm {hl_lines=[2]}
+(gdb) x/24bx $rsp
+0x7fffffffda38: 0x5c    0x51    0x55    0x55    0x55    0x55    0x00    0x00
+0x7fffffffda40: 0x00    0x00    0x00    0x00    0x00    0x00    0x00    0x00
+0x7fffffffda48: 0x00    0x00    0x00    0x41    0x64    0x00    0x00    0x00
+```
+
+The bytes are in reverse ordering because of little endian.
+Viewing the same bytes as giant words, not bytes, shows it more clearly:
+```asm
+(gdb) x/4gx $rsp-8
+0x7fffffffda30: 0x0000000000000000      0x000055555555515c
+0x7fffffffda40: 0x0000000000000000      0x0000006441000000
+```
+#### Pushing `rbp` onto the stack
+
+Looking at the disassembled `do_something` function shows this:
+```asm
+(gdb) disassemble /s do_something 
+Dump of assembler code for function do_something:
+program-flow.c:
+4       int do_something() {
+   0x0000555555555129 <+0>:     push   rbp
+   0x000055555555512a <+1>:     mov    rbp,rsp
+
+5         int k = 5;
+   0x000055555555512d <+4>:     mov    DWORD PTR [rbp-0x4],0x5
+
+6         int n = 0x10203040;
+   0x0000555555555134 <+11>:    mov    DWORD PTR [rbp-0x8],0x10203040
+
+7         n = n + k;
+   0x000055555555513b <+18>:    mov    eax,DWORD PTR [rbp-0x4]
+   0x000055555555513e <+21>:    add    DWORD PTR [rbp-0x8],eax
+
+8       }
+   0x0000555555555141 <+24>:    nop
+   0x0000555555555142 <+25>:    pop    rbp
+   0x0000555555555143 <+26>:    ret
+End of assembler dump.
+```
+
+First, let's view the stack again, before performing the `push` command:
+```asm
+(gdb) x/4gx $rsp-8
+0x7fffffffda30: 0x0000000000000000      0x000055555555515c
+0x7fffffffda40: 0x0000000000000000      0x0000006441000000
+```
+
+Again, `rbp` is 8 bytes large, so theoretically, `rsp` should be decremented by 8 and then the current value of `rbp` written to the stack.
+The location would be the first 8 bytes of zeroes in the above output.
+
+Current `rbp` value:
+```asm
+(gdb) p $rbp
+$20 = (void *) 0x7fffffffda50
+```
+
+After running the instruction `push rbp`, this is what the stack looks like:
+```asm
+(gdb) x/4gx $rsp
+0x7fffffffda30: 0x00007fffffffda50      0x000055555555515c
+0x7fffffffda40: 0x0000000000000000      0x0000006441000000
+```
+
+#### Setting `rbp` to `rsp`
+
+This wasn't really that interesting.
+Here are the values before the instruction:
+```asm
+(gdb) p $rbp
+$23 = (void *) 0x7fffffffda50
+
+(gdb) p $rsp
+$22 = (void *) 0x7fffffffda30
+```
+And after running `mov rbp, rsp`:
+```asm
+(gdb) p $rbp
+$25 = (void *) 0x7fffffffda30
+```
+
+#### Decrementing `rsp` to make space for local variables
+
+This was where the first discrepency between reality and lecture appeared.
+In the `main` function, the `rsp` value was decremented by `0x10`:
+```asm
+11      int main() {
+   0x0000555555555144 <+0>:     push   rbp
+   0x0000555555555145 <+1>:     mov    rbp,rsp
+   0x0000555555555148 <+4>:     sub    rsp,0x10
+
+12        int n = 100;
+   0x000055555555514c <+8>:     mov    DWORD PTR [rbp-0x4],0x64
+```
+This did not happen in `do_something`:
+```asm
+4       int do_something() {
+   0x0000555555555129 <+0>:     push   rbp
+   0x000055555555512a <+1>:     mov    rbp,rsp
+
+5         int k = 5;
+   0x000055555555512d <+4>:     mov    DWORD PTR [rbp-0x4],0x5
+
+```
+
+Why?
+I didn't know.
+Doing a bit of research lead me to what is known as the "red zone".
+Apparently there's an optimization regarding the `rsp` pointer:
+"The 128 bytes below RSP are the red zone. Signal and interrupt handlers must not change them, so a function may keep data there that it does not need across a call, without moving RSP. A leaf function can keep its whole frame there." ([x86-64.net#the-red-zone](https://x86-64.net/abi/sysv-x86-64/#the-red-zone))
+
+A leaf function is just a function that doesn't have any function calls inside it.
+Through this mechanism, the decrementing of `rsp` at the beginning of a the execution of a leaf function and the incrementing of `rsp` at the end of the function is performed and 2 instructions saved.
+
+You can test this out yourself.
+Take the above program, but add another function call inside `do_something` and when you look at the assembly, you'll see that `rsp` get's decremented this time.
 
 ### Returning from a function
 
