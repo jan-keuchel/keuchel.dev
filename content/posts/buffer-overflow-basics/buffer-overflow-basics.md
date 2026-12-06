@@ -309,6 +309,44 @@ Take the above program, but add another function call inside `do_something` and 
 
 ### Returning from a function
 
+Because of the above mentioned "red zone", the usually first step of setting `rsp` to `rbp` won't happen here.
+
+#### Restoring `rbp`
+
+This means, the first thing that will happen is restoring the previous `rbp` value by popping it from the stack.
+
+Here are the current `rsp` and `rbp` values (identical because of "red zone"):
+```asm
+(gdb) p $rbp
+$31 = (void *) 0x7fffffffda30
+
+(gdb) p $rsp
+$35 = (void *) 0x7fffffffda30
+```
+
+This is the state of the stack:
+```asm
+(gdb) x/6gx $rsp-16
+0x7fffffffda20: 0x0000000000000000      0x0000000510203045
+0x7fffffffda30: 0x00007fffffffda50      0x000055555555515c
+0x7fffffffda40: 0x0000000000000000      0x0000006441000000
+```
+
+As you can see, right now, the `rsp` value points to the value `0x00007fffffffda50`.
+Which means, that value should be written into `rsp` when executing the next instruction.
+
+Here are the new register values after running the `pop rbp` command:
+```asm
+(gdb) p $rsp
+$36 = (void *) 0x7fffffffda38
+
+(gdb) p $rbp
+$37 = (void *) 0x7fffffffda50
+```
+Both changed because, as `rsp` got incremented by 8 because of the `pop` operation and `rbp` changed because the value that got popped got written into it.
+
+#### Restoring `rip`
+
 ### Learnings
 
 ## Concept behind buffer overflows
