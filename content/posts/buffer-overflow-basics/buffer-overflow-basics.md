@@ -347,6 +347,31 @@ Both changed because, as `rsp` got incremented by 8 because of the `pop` operati
 
 #### Restoring `rip`
 
+In the state of the stack from above, `rsp` points to the value in the right column and second row: `0x000055555555515c`.
+To recall, this is the value of the instuction after the call statement in the `main` function:
+```asm {hl_lines=[3]}
+15        do_something();
+   0x0000555555555157 <+19>:    call   0x555555555129 <do_something>
+   0x000055555555515c <+24>:    mov    eax,0x0
+```
+The current value of the instruction poitner `rip` is:
+```asm
+(gdb) p $rip
+$39 = (void (*)()) 0x555555555143 <do_something+26>
+```
+
+This is the `ret` statement in the `do_something` function:
+```asm
+   0x0000555555555143 <+26>:    ret
+```
+
+After executing the instruction, here is the new value of `rip`:
+```asm
+(gdb) p $rip
+$40 = (void (*)()) 0x55555555515c <main+24>
+```
+All as expected.
+
 ### Learnings
 
 ## Concept behind buffer overflows
