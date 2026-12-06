@@ -24,7 +24,61 @@ Those are the following:
     - Then, the previous valud of `rbp` is restored by popping the current top-of-stack value into `rbp`.
     - Last, the return address is popped into the instruction pointer `rip` such that the program will continue execution after the line of code that called the function.
 
-### Basics
+### Stackframes
+
+The following are my expectations on how programs behave.
+During execution, every function has it's own so called "stackframe".
+Inside that stackframe, variables local to that function are stored.
+
+These stackframes live -- surprise! -- one the stack.
+With memory addresses growing upwards, the stack grows downwards: From high memory addresses to low ones.
+This means, that the top-most element of the stack (top-of-stack) is actually at the lowest address out of all stack elements.
+
+This means that for every function being called, a block of memory is reserved below the previously bottom-most chunk.
+Somehow, the program has to keep track inside which stackframe it is.
+This is done through the two registers `rsp` (stackpointer) and `rbp` (basepointer or framepointer).
+
+`rsp` points to the top-of-stack (lowest address of the stack).
+`rbp` points to the starting point of the currently active stackframe (somewhere above `rsp`).
+Between the two, live the local variables of a function.
+
+Take the following -- slightly useless -- program:
+
+```C
+void h() {
+    char c = 'J';
+}
+
+void g() {
+    h();
+}
+
+void f() {
+    int a = 4;
+    int b = 2;
+}
+
+int main() {
+    int n = 0;
+    f();
+    g();
+}
+```
+
+When it gets executed, first, a stackframe is created for the `main` function.
+When `f` gets called, a new stackframe is created for the function (meaning `rbp` is pushed onto the stack, then set to the value of `rsp` and `rsp` is decremented to make space for the variables `a` and `b`).
+
+When the program returns from `f`, the previous stackframe of the `main` function is restored by reverting the changes done to `rsp` and `rbp`.
+Calling `g` leads to a stackframe being created for that function.
+The stackframe is located where the previous stackframe of `f` was.
+
+Because `h` is called inside `g`, another stackframe is placed below the one for the function `g`.
+At that moment, there are three stackframes present and `rbp` and `rsp` are encapsulating the stackframe for the `h` function.
+When returning from `h` and `g` the registers `rsp` and `rbp` are restored to the values 
+
+An important note: the values stored on the stack are still present.
+They don't get zeroed-out or something when a function returns.
+
 
 ### Calling a function
 
