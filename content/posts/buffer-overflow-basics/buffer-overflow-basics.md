@@ -374,6 +374,12 @@ All as expected.
 
 ### Learnings
 
+The stack pointer only get's decremented in non-leaf functions for optimization.
+
+One thing remained unclear: Why did `rsp` get decremented by `0x10` in `main` when the local variables only amount to 5 bytes?
+After looking into it, the result is, that the stack pointer `rsp` always get's decremented by multiples of 16.
+Meaning, up to and including 16 bytes of local variables, `rsp` gets decremented by `0x10`, when adding another char to the variables, it get's decremented by `0x20` (32).
+
 ## Concept behind buffer overflows
 
 ### The attack in theory
