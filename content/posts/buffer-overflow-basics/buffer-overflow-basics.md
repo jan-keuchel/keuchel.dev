@@ -157,8 +157,6 @@ Before executing it, the stack and a few interesting registers are inspected.
 In `gdb`, you can print the value of a register using the command `p $<register>` (e.g. `p $rbp`, to view the base pointer).
 You can view memory using the command `x/<number-of-units><unit><output-format> $<register>` (e.g. `x/8bx $rsp` shows `8` bytes (`b`) in hexadecimal (`x`) format, starting at the address the stack pointer `rsp` points to).
 
----
-
 #### Pushing `rip` onto the stack
 
 At this point in the execution, the three most interesting registers are `rip` (instruction pointer), `rbp` and `rsp`:
