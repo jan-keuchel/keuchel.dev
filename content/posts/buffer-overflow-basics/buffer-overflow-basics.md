@@ -463,6 +463,33 @@ So, in order to get to the first Byte of the value that will be popped into `rip
 There, I'd have to enter the address of the `granted` function.
 Something like this: `AAAA AAAA AAAA AAAA BBBB BBBB <address-of-granted>` (the spaces are just so that you can read it more easily)
 
+#### Verifying theory
+
+Without knowing yet how to provide the address of `granted`, I wanted to check if the offset was correct.
+This is the stack before entering the test-payload:
+```asm
+(gdb) x/4gx $rsp
+0x7fffffffda40: 0x0000000000000000      0x0000000000000000
+0x7fffffffda50: 0x00007fffffffda60      0x00005555555551d5
+```
+
+At this situation `rbp` has the value `0x00007fffffffda50` and it's previous value was `0x00007fffffffda60`, as you can see by the value at that address.
+The address the program normally continues at is `0x00005555555551d5`.
+
+Antering 16 `A`'s (which is `0x41` in ASCII), should overwrite the entire first row of zeros.
+Then, 8 `B`'s (`0x42` ASCII) should overwrite the previous `rbp` value.
+After that, 8 `C`'s  (`0x43` ASCII) should overwrite the last 8 Bytes.
+So the "payload" is `AAAAAAAAAAAAAAAABBBBBBBBCCCCCCCC`.
+
+This is the stack after entering the string:
+```asm
+(gdb) x/4gx $rsp
+0x7fffffffda40: 0x4141414141414141      0x4141414141414141
+0x7fffffffda50: 0x4242424242424242      0x4343434343434343
+```
+
+So, I now know how many characters to enter to overwrite the target address.
+
 ## Performing the attack
 
 ### Issues with ASLR
