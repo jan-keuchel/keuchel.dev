@@ -525,6 +525,36 @@ echo 2 | sudo tee /proc/sys/kernel/randomize_va_space
 
 ### How do I provide valid addresses as input?
 
+Earlier, when talking about the theory, I said that the payload is something like `AAAA AAAA AAAA AAAA BBBB <address-of-granted>`.
+The issue with this is the following: Every character entered into `stdin` is represented as a single Byte.
+This means, I can't jus enter the address of the `granted` function like this: `AAAA AAAA AAAA AAAA BBBB 5555555551b1`, as the last sequence of numbers are 12 characters, so 12 Byte, but addresses are only 8 Byte.
+
+Further more, the encoding of those characters doesn't respond to the actual character.
+Meaning, the character `5` is actually `0x35` (ASCII).
+
+Trying to construct the encoding through ASCII characters, leads to `0x55` being `U`, `0x51` being `Q` and `0xb1` doesn't exist because ASCII only goes up to 127.
+
+So, the next question is this: How do I provide a valid address as input via `stdin`?
+
+Addresses are 64 Bit unsigned integers.
+So the actual question is: how do I enter a 64-bit unsigned integer?
+
+This can actually be done using Python:
+```py
+import sys
+import struct
+
+address = struct.pack("<Q", 0x5555555551b1)
+sys.stdout.buffer.write(address)
+```
+
+Here, the "`<`" means, that it is Little-Endian encoding and the "`Q`" means thta it's an unsigned 64-bit integer.
+Executing this leads to a weird non-printable character and then the manually identified `Q` and `U`'s
+```bash
+$ python3 print-address.py
+�QUUUU
+```
+
 ### A working exploit
 
 ### Getting to a error-free program shutdown
