@@ -382,6 +382,40 @@ Meaning, up to and including 16 bytes of local variables, `rsp` gets decremented
 
 ## Concept behind buffer overflows
 
+With a clearer understanding of how the stack and respective registers work next comes the theory behind the attack.
+
+The idea is this: There are certin functions in C that copy data from one location to another or read input from `stdin` into a variable.
+The target location is specified through an address.
+Some of these functions do not verify if the given data is at most as many bytes large as the variable the address is pointing to is.
+
+If the given data is less than or equal to the size of the variable, all is fine.
+If the given data is greater than the variable, issues occur because the data that get's written will just overwrite what ever is at the location in memory.
+
+As I'm focusing on the stack, the things that can be overwritten are the everything that resides on the stack: other variables, but also control data such as the values of `rbp` pushed to the stack or the return address that will be popped into `rip` when returning from a function.
+
+### Stack layout
+
+There is a structure to how variabels are located in the stack.
+Every variable that is defined inside a function is placed in decreasing memory address location.
+Take the following function:
+```C
+void some_function() {
+    int number = 0x10203040;
+    int ints[4] = {1, 2, 3, 4};
+    char c = 'J';
+
+    printf("Because of this line, it's not a leaf function\n");
+}
+```
+When this function is called, a stackframe is created (meaning `rbp` and `rsp` are manipulated).
+As the `number` is first in the code, it's placed at the highest address of the three variables: `rbp-4`.
+After that comes an integer array `ints`, which will be placed at `rbp-20`.
+The elements of the array are in ascending order, meaning, the element at index `0`, `1`, `2` and `3` are located at `rbp-20`, `rbp-16`, `rbp-12` and `rbp-8` respectively.
+And after that comes a character `c` at `rbp-21`.
+As these variables take up 21 Bytes, and `some_function` is not a leaf function, `rsp` is decremented by 32.
+
+**TODO: stackframe image**
+
 ### The attack in theory
 
 ## Performing the attack
