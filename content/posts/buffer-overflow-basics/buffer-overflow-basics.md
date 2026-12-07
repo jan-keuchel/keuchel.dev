@@ -412,8 +412,6 @@ The elements of the array are in ascending order, meaning, the element at index 
 And after that comes a character `c` at `rbp-21`.
 As these variables take up 21 Bytes, and `some_function` is not a leaf function, `rsp` is decremented by 32.
 
-**TODO: stackframe image**
-
 ### The attack in theory
 
 With that in mind, the idea of the attack is quite simple.
