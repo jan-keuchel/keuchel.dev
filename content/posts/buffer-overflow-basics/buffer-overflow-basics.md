@@ -467,6 +467,62 @@ Something like this: `AAAA AAAA AAAA AAAA BBBB BBBB <address-of-granted>` (the s
 
 ### Issues with ASLR
 
+I don't know the address of `granted`.
+I created a small C program that just prints the address of the two functions specified in it:
+```C
+#include <stdio.h>
+
+void other() {
+    int n = 0;
+    int a = 0;
+    int b = 0;
+}
+
+int main() {
+    printf("address of main: %p\n", main);
+    printf("address of other: %p\n", other);
+}
+```
+
+Compiling this and executing it a few times shows the following:
+```bash
+./aslr-testing
+address of main: 0x5628067eb155
+address of other: 0x5628067eb139
+
+./aslr-testing
+address of main: 0x5632eb158155
+address of other: 0x5632eb158139
+
+./aslr-testing
+address of main: 0x562ddcc49155
+address of other: 0x562ddcc49139
+```
+
+So, the addresses of functions are different from execution to execution.
+This is known as Address-Space Layout Randomization (ASLR).
+It's purpose is to prevent the thing I'm trying to do here....
+Luckily, it can be disabled:
+```bash
+echo 0 | sudo tee /proc/sys/kernel/randomize_va_space
+```
+
+Now, I get constant addresses:
+```bash
+./aslr-testing
+address of main: 0x555555555155
+address of other: 0x555555555139
+
+./aslr-testing
+address of main: 0x555555555155
+address of other: 0x555555555139
+```
+
+Don't forget to enable it after you're done:
+```bash
+echo 2 | sudo tee /proc/sys/kernel/randomize_va_space
+```
+
 ### How do I provide valid addresses as input?
 
 ### A working exploit
