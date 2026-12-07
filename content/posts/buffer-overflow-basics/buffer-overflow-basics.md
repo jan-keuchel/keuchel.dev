@@ -617,8 +617,3 @@ This is the case because we forced it to jump into the `granted` function.
 When that function is done, it returns and executes the regular operations of popping the stack value into `rbp` (which now are a bunch invalid bytes).
 Then, it would pop the next value into `rip` which results in it jumping to some location it's not supposed to be.
 
-### Getting to a error-free program shutdown
-
-## Can I get a shell from this?
-
-### Making it easier to hit the target: NOP-sled
