@@ -418,6 +418,51 @@ As these variables take up 21 Bytes, and `some_function` is not a leaf function,
 
 ### The attack in theory
 
+With that in mind, the idea of the attack is quite simple.
+When calling a function that doesn't verify it's input length, every value on the stack that comes before the given address can be overwritten.
+
+To test that out, I used the following program:
+```C
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+int check_password() {
+    char input[0x10];
+
+    printf("\nEnter password: ");
+    gets(input);
+
+    return !strcmp(input, "thepassword");
+}
+
+void granted() {
+    printf("Welcome!\n");
+}
+
+int main() {
+    if (check_password()) {
+        granted();
+    }
+}
+```
+
+The function `check_password` only contains a character array of size 16 and no other variables.
+The goal is to overwrite the value that will be popped into `rip` when reaching the return statement such that the program will continue at `granted` even though a invalid password was entered.
+
+So, what does the payload look like?
+
+`input` is of size 16.
+When entering text into `stdin`, the function `gets` reads until it finds a Null-Terminaotr (`\0`) or an `EOF`.
+The value that get's written into `input` also contains the `\0` at the end, so, as long as the input contains at most 15 characters, everything behaves as it's supposed to.
+
+When calling `check_password`, first, the address of the next instruction get's pushed onto the stack, which are 8 Bytes.
+After that, the current value of `rbp` is pushed, which are another 8 Bytes.
+
+So, in order to get to the first Byte of the value that will be popped into `rip`, I have to enter 16 Bytes to get to the `rbp` value and then another 8 Bytes to get to the target address.
+There, I'd have to enter the address of the `granted` function.
+Something like this: `AAAA AAAA AAAA AAAA BBBB BBBB <address-of-granted>` (the spaces are just so that you can read it more easily)
+
 ## Performing the attack
 
 ### Issues with ASLR
